@@ -41,6 +41,7 @@ import org.telegram.messenger.FileUploadOperation;
 import org.telegram.messenger.KeepAliveJob;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessagesController;
+import org.telegram.messenger.ModConfig;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.PushListenerController;
 import org.telegram.messenger.SharedConfig;
@@ -373,7 +374,35 @@ public class ConnectionsManager extends BaseController {
         return requestToken;
     }
 
+    private static boolean shouldSuppressInGhostMode(TLMethod<?> object) {
+        return ModConfig.isGhostModeEnabled() && (
+            object instanceof TLMethod_messages_readHistory ||
+            object instanceof TLMethod_channels_readHistory ||
+            object instanceof TLMethod_messages_readMessageContents ||
+            object instanceof TLMethod_channels_readMessageContents ||
+            object instanceof TLMethod_messages_readEncryptedHistory ||
+            object instanceof TLMethod_messages_readDiscussion ||
+            object instanceof TLMethod_messages_readSavedHistory ||
+            object instanceof TLMethod_messages_setTyping ||
+            object instanceof TLMethod_messages_setEncryptedTyping
+        );
+    }
+
     private void sendRequestInternal(TLMethod<?> object, RequestDelegate onComplete, RequestDelegateTimestamp onCompleteTimestamp, QuickAckDelegate onQuickAck, WriteToSocketDelegate onWriteToSocket, int flags, int datacenterId, int connectionType, boolean immediate, int requestToken) {
+        if (shouldSuppressInGhostMode(object)) {
+            if (onComplete != null || onCompleteTimestamp != null) {
+                TLRPC.TL_error error = new TLRPC.TL_error();
+                error.code = 0;
+                error.text = "GHOST_MODE";
+                if (onComplete != null) {
+                    onComplete.run(null, error);
+                }
+                if (onCompleteTimestamp != null) {
+                    onCompleteTimestamp.run(null, error, 0);
+                }
+            }
+            return;
+        }
         if (BuildVars.LOGS_ENABLED) {
             FileLog.d("send request " + object + " with token = " + requestToken);
         }

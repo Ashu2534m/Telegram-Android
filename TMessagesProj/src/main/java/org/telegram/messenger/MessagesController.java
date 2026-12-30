@@ -4665,6 +4665,9 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public boolean isChatNoForwards(TLGen_Chat chat) {
+        if (ModConfig.isBypassNoForwardsEnabled()) {
+            return false;
+        }
         if (chat == null) {
             return false;
         }
@@ -4690,6 +4693,9 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public boolean isUserNoForwards(TLGen_UserFull userFull) {
+        if (ModConfig.isBypassNoForwardsEnabled()) {
+            return false;
+        }
         if (userFull == null) {
             return false;
         }
@@ -9556,6 +9562,9 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public boolean sendTyping(long dialogId, long threadMsgId, int action, String emojicon, int classGuid) {
+        if (ModConfig.isGhostModeEnabled()) {
+            return false;
+        }
         if (action < 0 || action >= sendingTypings.length || dialogId == 0) {
             return false;
         }
@@ -12680,6 +12689,9 @@ public class MessagesController extends BaseController implements NotificationCe
         long dialogId = messageObject.getDialogId();
         getMessagesStorage().markMessagesContentAsRead(dialogId, arrayList, 0, 0);
         getNotificationCenter().postNotificationName(NotificationCenter.messagesReadContent, dialogId, arrayList);
+        if (ModConfig.isGhostModeEnabled()) {
+            return;
+        }
         if (messageObject.getId() < 0) {
             markMessageAsRead(messageObject.getDialogId(), messageObject.messageOwner.random_id, Integer.MIN_VALUE);
         } else {
@@ -12708,6 +12720,9 @@ public class MessagesController extends BaseController implements NotificationCe
 
     public void markMentionMessageAsRead(int mid, long channelId, long did) {
         getMessagesStorage().markMentionMessageAsRead(-channelId, mid, did);
+        if (ModConfig.isGhostModeEnabled()) {
+            return;
+        }
         if (channelId != 0) {
             TLMethod_channels_readMessageContents req = new TLMethod_channels_readMessageContents();
             req.channel = getInputChannel(channelId);
@@ -12755,6 +12770,9 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public void markMessageAsRead2(long dialogId, int mid, TLGen_InputChannel inputChannel, int ttl, long taskId, boolean createDeleteTask) {
+        if (ModConfig.isGhostModeEnabled()) {
+            return;
+        }
         if (mid == 0 || ttl < 0) {
             return;
         }
@@ -12812,6 +12830,9 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public void markMessageAsRead(long dialogId, long randomId, int ttl) {
+        if (ModConfig.isGhostModeEnabled()) {
+            return;
+        }
         if (randomId == 0 || dialogId == 0 || ttl <= 0 && ttl != Integer.MIN_VALUE) {
             return;
         }
@@ -12832,6 +12853,9 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     private void completeReadTask(ReadTask task) {
+        if (ModConfig.isGhostModeEnabled()) {
+            return;
+        }
         if (task.replyId != 0 && task.monoForumPeerId == 0) {
             TLMethod_messages_readDiscussion req = new TLMethod_messages_readDiscussion();
             req.msg_id = (int) task.replyId;
