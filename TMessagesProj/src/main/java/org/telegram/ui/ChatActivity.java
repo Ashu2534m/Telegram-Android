@@ -42138,6 +42138,9 @@ public class ChatActivity extends BaseFragment implements
                 }
                 Bundle args = new Bundle();
                 args.putLong("user_id", user.id);
+                if (currentChat != null) {
+                    args.putLong("parent_chat_id", currentChat.id);
+                }
                 args.putBoolean("expandPhoto", expandPhoto);
                 ProfileActivity fragment = new ProfileActivity(args);
                 fragment.setPlayProfileAnimation(currentUser != null && currentUser.id == user.id ? 1 : 0);
@@ -44483,6 +44486,9 @@ public class ChatActivity extends BaseFragment implements
             }
             Bundle args = new Bundle();
             args.putLong("user_id", uid);
+            if (currentChat != null) {
+                args.putLong("parent_chat_id", currentChat.id);
+            }
             if (currentEncryptedChat != null && uid == currentUser.id) {
                 args.putLong("dialog_id", dialog_id);
             }

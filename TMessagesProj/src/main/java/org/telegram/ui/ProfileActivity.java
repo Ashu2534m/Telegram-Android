@@ -132,6 +132,7 @@ import androidx.viewpager.widget.PagerAdapter;
 import androidx.viewpager.widget.ViewPager;
 
 import org.telegram.PhoneFormat.PhoneFormat;
+import org.telegram.messenger.AccountDateEstimator;
 import org.telegram.messenger.AccountInstance;
 import org.telegram.messenger.AgentController;
 import org.telegram.messenger.AndroidUtilities;
@@ -160,6 +161,7 @@ import org.telegram.messenger.MediaDataController;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.MessagesStorage;
+import org.telegram.messenger.ModConfig;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.NotificationsController;
 import org.telegram.messenger.R;
@@ -672,6 +674,15 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     private int infoEndRowEmpty;
     private int phoneRow;
     private int noteRow;
+    private int userIdDcRow;
+    private int accountDateRow;
+    private int chatMessageCountRow;
+    private int groupMemberMessageCountRow;
+    private long parentChatId;
+    private int chatMessageCount = -1;
+    private int groupMemberMessageCount = -1;
+    private boolean chatMessageCountRequested;
+    private boolean groupMemberMessageCountRequested;
     private int locationRow;
     private int userInfoRow;
     private int channelInfoRow;
@@ -2194,6 +2205,13 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         banFromGroup = arguments.getLong("ban_chat_id", 0);
         reportReactionMessageId = arguments.getInt("report_reaction_message_id", 0);
         reportReactionFromDialogId = arguments.getLong("report_reaction_from_dialog_id", 0);
+        parentChatId = arguments.getLong("parent_chat_id", 0);
+        if (parentChatId == 0 && banFromGroup != 0) {
+            parentChatId = banFromGroup;
+        }
+        if (parentChatId == 0 && reportReactionFromDialogId < 0) {
+            parentChatId = -reportReactionFromDialogId;
+        }
         showAddToContacts = arguments.getBoolean("show_add_to_contacts", true);
         vcardPhone = PhoneFormat.stripExceptNumbers(arguments.getString("vcard_phone"));
         vcardFirstName = arguments.getString("vcard_first_name");
@@ -7522,6 +7540,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             }
             Bundle args = new Bundle();
             args.putLong("user_id", participant.user_id);
+            if (chatId != 0) {
+                args.putLong("parent_chat_id", chatId);
+            }
             args.putBoolean("preload_messages", true);
             presentFragment(new ProfileActivity(args));
         }
@@ -7654,7 +7675,13 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     }
 
     private boolean processOnClickOrPress(final int position, final View view, final float x, final float y) {
-        if (position == usernameRow || position == setUsernameRow) {
+        if (position == userIdDcRow) {
+            long targetId = userId != 0 ? userId : chatId;
+            if (targetId != 0 && AndroidUtilities.addToClipboard(String.valueOf(targetId))) {
+                BulletinFactory.of(this).createCopyBulletin(userId != 0 ? "User ID copied to clipboard" : "Chat ID copied to clipboard").show();
+            }
+            return true;
+        } else if (position == usernameRow || position == setUsernameRow) {
             final String username;
             final TLGen_Username usernameObj;
             if (userId != 0) {
@@ -11280,6 +11307,10 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         infoEndRowEmpty = -1;
         phoneRow = -1;
         noteRow = -1;
+        userIdDcRow = -1;
+        accountDateRow = -1;
+        chatMessageCountRow = -1;
+        groupMemberMessageCountRow = -1;
         userInfoRow = -1;
         locationRow = -1;
         channelInfoRow = -1;
@@ -11494,6 +11525,20 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                         noteRow = rowCount++;
                     }
                 }
+                if (ModConfig.isShowUserIdAndDcEnabled()) {
+                    userIdDcRow = rowCount++;
+                }
+                if (ModConfig.isShowAccountDateEnabled()) {
+                    accountDateRow = rowCount++;
+                }
+                if (ModConfig.isShowMessageCounterEnabled() && currentEncryptedChat == null) {
+                    chatMessageCountRow = rowCount++;
+                    loadChatMessageCountIfNeeded();
+                }
+                if (ModConfig.isShowMessageCounterEnabled() && parentChatId != 0 && parentChatId != userId) {
+                    groupMemberMessageCountRow = rowCount++;
+                    loadGroupMemberMessageCountIfNeeded();
+                }
                 if (actionsView == null && userId != getUserConfig().getClientUserId()) {
                     notificationsRow = rowCount++;
                 }
@@ -11632,7 +11677,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 sharedMediaRow = rowCount++;
             }
         } else if (chatId != 0) {
-            if (chatInfo != null && (!TextUtils.isEmpty(chatInfo.about) || chatInfo.location instanceof TLGen_ChannelLocation_channelLocation) || ChatObject.isPublic(currentChat)) {
+            boolean showChatIdDc = ModConfig.isShowUserIdAndDcEnabled();
+            boolean showChatCounter = ModConfig.isShowMessageCounterEnabled();
+            if (chatInfo != null && (!TextUtils.isEmpty(chatInfo.about) || chatInfo.location instanceof TLGen_ChannelLocation_channelLocation) || ChatObject.isPublic(currentChat) || showChatIdDc || showChatCounter) {
                 if (emptyRow < 0 && emptyRow2 < 0) {
                     if (hasMusic || hasBalance || peerColor != null || actionsView == null) {
                         emptyRow2 = rowCount++;
@@ -11654,6 +11701,13 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 }
                 if (ChatObject.isPublic(currentChat)) {
                     usernameRow = rowCount++;
+                }
+                if (showChatIdDc) {
+                    userIdDcRow = rowCount++;
+                }
+                if (showChatCounter) {
+                    chatMessageCountRow = rowCount++;
+                    loadChatMessageCountIfNeeded();
                 }
             }
             if (emptyRow < 0 && emptyRow2 < 0) {
@@ -14189,6 +14243,17 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                             TLGen_ChannelLocation_channelLocation location = (TLGen_ChannelLocation_channelLocation) chatInfo.location;
                             detailCell.setTextAndValue(location.address, LocaleController.getString(R.string.AttachLocation), false);
                         }
+                    } else if (position == userIdDcRow) {
+                        long targetId = userId != 0 ? userId : chatId;
+                        int dcId = resolveTargetDcId();
+                        String dcText = dcId > 0 ? ("DC " + dcId) : "Unknown DC";
+                        detailCell.setTextAndValue(targetId + " (" + dcText + ")", userId != 0 ? "User ID & DC" : "Chat ID & DC", false);
+                    } else if (position == accountDateRow) {
+                        detailCell.setTextAndValue(AccountDateEstimator.estimate(userId), "Estimated Account Creation", false);
+                    } else if (position == chatMessageCountRow) {
+                        detailCell.setTextAndValue(formatMessageCountText(chatMessageCount), chatId != 0 ? "Total Messages" : "Messages in this Chat", false);
+                    } else if (position == groupMemberMessageCountRow) {
+                        detailCell.setTextAndValue(formatMessageCountText(groupMemberMessageCount), "Messages in Group", false);
                     } else if (position == numberRow) {
                         TLGen_User user = UserConfig.getInstance(currentAccount).getCurrentUser();
                         String value;
@@ -14977,7 +15042,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             if (position == infoHeaderRow || position == membersHeaderRow || position == settingsSectionRow2 ||
                     position == numberSectionRow || position == helpHeaderRow || position == debugHeaderRow || position == botPermissionsHeader) {
                 return VIEW_TYPE_HEADER;
-            } else if (position == phoneRow || position == locationRow || position == numberRow || position == birthdayRow) {
+            } else if (position == phoneRow || position == locationRow || position == numberRow || position == birthdayRow || position == userIdDcRow || position == accountDateRow || position == chatMessageCountRow || position == groupMemberMessageCountRow) {
                 return VIEW_TYPE_TEXT_DETAIL;
             } else if (position == usernameRow || position == setUsernameRow) {
                 return VIEW_TYPE_TEXT_DETAIL_MULTILINE;
@@ -16353,6 +16418,10 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             put(++pointer, infoEndRowEmpty, sparseIntArray);
             put(++pointer, phoneRow, sparseIntArray);
             put(++pointer, noteRow, sparseIntArray);
+            put(++pointer, userIdDcRow, sparseIntArray);
+            put(++pointer, accountDateRow, sparseIntArray);
+            put(++pointer, chatMessageCountRow, sparseIntArray);
+            put(++pointer, groupMemberMessageCountRow, sparseIntArray);
             put(++pointer, locationRow, sparseIntArray);
             put(++pointer, userInfoRow, sparseIntArray);
             put(++pointer, channelInfoRow, sparseIntArray);
@@ -17512,6 +17581,135 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         return currentChat != null ?
             getMessagesController().isChatNoForwards(currentChat) :
             getMessagesController().isUserNoForwards(userInfo);
+    }
+
+    private int resolveTargetDcId() {
+        if (userId != 0) {
+            TLGen_User user = getMessagesController().getUser(userId);
+            if (user != null && user.photo != null) {
+                if (user.photo.dc_id != 0) {
+                    return user.photo.dc_id;
+                }
+                if (user.photo.photo_big != null && user.photo.photo_big.dc_id != 0) {
+                    return user.photo.photo_big.dc_id;
+                }
+            }
+            if (userInfo != null && userInfo.profile_photo instanceof TLRPC.TL_photo && userInfo.profile_photo.dc_id != 0) {
+                return userInfo.profile_photo.dc_id;
+            }
+        } else if (chatId != 0) {
+            TLGen_Chat chat = getMessagesController().getChat(chatId);
+            if (chat != null && chat.photo != null) {
+                if (chat.photo.dc_id != 0) {
+                    return chat.photo.dc_id;
+                }
+                if (chat.photo.photo_big != null && chat.photo.photo_big.dc_id != 0) {
+                    return chat.photo.photo_big.dc_id;
+                }
+            }
+            if (chatInfo != null && chatInfo.chat_photo instanceof TLRPC.TL_photo && chatInfo.chat_photo.dc_id != 0) {
+                return chatInfo.chat_photo.dc_id;
+            }
+        }
+        return 0;
+    }
+
+    private String formatMessageCountText(int count) {
+        if (count == -1) {
+            return "Loading...";
+        }
+        if (count < 0) {
+            return "Unavailable";
+        }
+        return LocaleController.formatNumber(count, ',');
+    }
+
+    private void updateModRow(int row) {
+        if (listView == null || listAdapter == null || row < 0) {
+            return;
+        }
+        RecyclerView.ViewHolder holder = listView.findViewHolderForAdapterPosition(row);
+        if (holder != null) {
+            listAdapter.onBindViewHolder(holder, row);
+        } else {
+            listAdapter.notifyItemChanged(row);
+        }
+    }
+
+    private void loadChatMessageCountIfNeeded() {
+        if (chatMessageCountRequested || !ModConfig.isShowMessageCounterEnabled()) {
+            return;
+        }
+        long targetDialogId = chatId != 0 ? -chatId : userId;
+        if (targetDialogId == 0 || currentEncryptedChat != null) {
+            return;
+        }
+        TLGen_InputPeer inputPeer = getMessagesController().getInputPeer(targetDialogId);
+        if (inputPeer == null) {
+            chatMessageCount = -2;
+            return;
+        }
+        chatMessageCountRequested = true;
+        TLMethod_messages_search req = new TLMethod_messages_search();
+        req.peer = inputPeer;
+        req.q = "";
+        req.filter = new TLGen_MessagesFilter_inputMessagesFilterEmpty();
+        req.limit = 1;
+        int reqId = getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
+            if (finishing || getParentActivity() == null) {
+                return;
+            }
+            if (error == null && response instanceof TLGen_messages_Messages) {
+                TLGen_messages_Messages res = (TLGen_messages_Messages) response;
+                chatMessageCount = (res instanceof TLGen_messages_Messages_messagesSlice || res instanceof TLGen_messages_Messages_channelMessages)
+                    ? res.count
+                    : res.messages.size();
+            } else {
+                chatMessageCount = -2;
+            }
+            updateModRow(chatMessageCountRow);
+        }), ConnectionsManager.RequestFlagFailOnServerErrors);
+        getConnectionsManager().bindRequestToGuid(reqId, getClassGuid());
+    }
+
+    private void loadGroupMemberMessageCountIfNeeded() {
+        if (groupMemberMessageCountRequested || !ModConfig.isShowMessageCounterEnabled() || userId == 0 || parentChatId == 0) {
+            return;
+        }
+        TLGen_InputPeer chatPeer = getMessagesController().getInputPeer(-parentChatId);
+        TLGen_User memberUser = getMessagesController().getUser(userId);
+        if (chatPeer == null || memberUser == null) {
+            groupMemberMessageCount = -2;
+            return;
+        }
+        TLGen_InputPeer fromPeer = MessagesController.getInputPeer(memberUser);
+        if (fromPeer == null) {
+            groupMemberMessageCount = -2;
+            return;
+        }
+        groupMemberMessageCountRequested = true;
+        TLMethod_messages_search req = new TLMethod_messages_search();
+        req.peer = chatPeer;
+        req.from_id = fromPeer;
+        req.flags |= 1;
+        req.q = "";
+        req.filter = new TLGen_MessagesFilter_inputMessagesFilterEmpty();
+        req.limit = 1;
+        int reqId = getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
+            if (finishing || getParentActivity() == null) {
+                return;
+            }
+            if (error == null && response instanceof TLGen_messages_Messages) {
+                TLGen_messages_Messages res = (TLGen_messages_Messages) response;
+                groupMemberMessageCount = (res instanceof TLGen_messages_Messages_messagesSlice || res instanceof TLGen_messages_Messages_channelMessages)
+                    ? res.count
+                    : res.messages.size();
+            } else {
+                groupMemberMessageCount = -2;
+            }
+            updateModRow(groupMemberMessageCountRow);
+        }), ConnectionsManager.RequestFlagFailOnServerErrors);
+        getConnectionsManager().bindRequestToGuid(reqId, getClassGuid());
     }
 
 

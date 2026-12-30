@@ -40,6 +40,11 @@ public class RedTgSettingsActivity extends BaseFragment {
     private static final int ID_GHOST_MODE = 1;
     private static final int ID_BYPASS_NO_FORWARDS = 2;
     private static final int ID_INFO = 3;
+    private static final int ID_PROFILE_HEADER = 4;
+    private static final int ID_SHOW_USER_ID_AND_DC = 5;
+    private static final int ID_SHOW_ACCOUNT_DATE = 6;
+    private static final int ID_SHOW_MESSAGE_COUNTER = 7;
+    private static final int ID_PROFILE_INFO = 8;
 
     private RecyclerListView listView;
     private ListAdapter adapter;
@@ -103,6 +108,18 @@ public class RedTgSettingsActivity extends BaseFragment {
                 boolean enabled = !ModConfig.isBypassNoForwardsEnabled();
                 ModConfig.setBypassNoForwardsEnabled(enabled);
                 cell.setChecked(enabled);
+            } else if (item.id == ID_SHOW_USER_ID_AND_DC) {
+                boolean enabled = !ModConfig.isShowUserIdAndDcEnabled();
+                ModConfig.setShowUserIdAndDcEnabled(enabled);
+                cell.setChecked(enabled);
+            } else if (item.id == ID_SHOW_ACCOUNT_DATE) {
+                boolean enabled = !ModConfig.isShowAccountDateEnabled();
+                ModConfig.setShowAccountDateEnabled(enabled);
+                cell.setChecked(enabled);
+            } else if (item.id == ID_SHOW_MESSAGE_COUNTER) {
+                boolean enabled = !ModConfig.isShowMessageCounterEnabled();
+                ModConfig.setShowMessageCounterEnabled(enabled);
+                cell.setChecked(enabled);
             }
         });
 
@@ -129,6 +146,31 @@ public class RedTgSettingsActivity extends BaseFragment {
             VIEW_TYPE_SHADOW,
             ID_INFO,
             "Changes apply immediately across chats and media viewers.",
+            null
+        ));
+        items.add(new ItemInner(VIEW_TYPE_HEADER, ID_PROFILE_HEADER, "Profile & Chat Info", null));
+        items.add(new ItemInner(
+            VIEW_TYPE_CHECK,
+            ID_SHOW_USER_ID_AND_DC,
+            "Show User ID & Data Center",
+            "Display numeric ID and DC number on profiles"
+        ));
+        items.add(new ItemInner(
+            VIEW_TYPE_CHECK,
+            ID_SHOW_ACCOUNT_DATE,
+            "Account Creation Date Estimator",
+            "Estimate registration month/year from User ID"
+        ));
+        items.add(new ItemInner(
+            VIEW_TYPE_CHECK,
+            ID_SHOW_MESSAGE_COUNTER,
+            "Chat Message Counter",
+            "Show total chat messages and group member counts"
+        ));
+        items.add(new ItemInner(
+            VIEW_TYPE_SHADOW,
+            ID_PROFILE_INFO,
+            "Profile info rows appear when opening a user, group, or channel profile.",
             null
         ));
         if (adapter != null) {
@@ -197,6 +239,12 @@ public class RedTgSettingsActivity extends BaseFragment {
                     checked = ModConfig.isGhostModeEnabled();
                 } else if (item.id == ID_BYPASS_NO_FORWARDS) {
                     checked = ModConfig.isBypassNoForwardsEnabled();
+                } else if (item.id == ID_SHOW_USER_ID_AND_DC) {
+                    checked = ModConfig.isShowUserIdAndDcEnabled();
+                } else if (item.id == ID_SHOW_ACCOUNT_DATE) {
+                    checked = ModConfig.isShowAccountDateEnabled();
+                } else if (item.id == ID_SHOW_MESSAGE_COUNTER) {
+                    checked = ModConfig.isShowMessageCounterEnabled();
                 } else {
                     return;
                 }
