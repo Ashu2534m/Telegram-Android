@@ -56,10 +56,11 @@ android {
         }
 
         release {
-            storeFile file("../TMessagesProj/config/release.keystore")
-            storePassword RELEASE_STORE_PASSWORD
-            keyAlias RELEASE_KEY_ALIAS
-            keyPassword RELEASE_KEY_PASSWORD
+            def ksPath = System.getenv("KEYSTORE_PATH")?.trim() ?: project.findProperty("KEYSTORE_PATH")?.toString()?.trim()
+            storeFile ksPath ? file(ksPath) : file("../TMessagesProj/config/release.keystore")
+            storePassword System.getenv("KEYSTORE_PASSWORD")?.trim() ?: project.findProperty("KEYSTORE_PASSWORD")?.toString()?.trim() ?: RELEASE_STORE_PASSWORD
+            keyAlias System.getenv("KEY_ALIAS")?.trim() ?: project.findProperty("KEY_ALIAS")?.toString()?.trim() ?: RELEASE_KEY_ALIAS
+            keyPassword System.getenv("KEY_PASSWORD")?.trim() ?: project.findProperty("KEY_PASSWORD")?.toString()?.trim() ?: RELEASE_KEY_PASSWORD
         }
     }
 
@@ -104,7 +105,12 @@ android {
     productFlavors {
         afat {
             ndk {
-                abiFilters "armeabi-v7a", "arm64-v8a", "x86", "x86_64"
+                def abis = project.findProperty("ABI_FILTERS")?.toString()?.trim()
+                if (abis) {
+                    abiFilters(*abis.split(","))
+                } else {
+                    abiFilters "armeabi-v7a", "arm64-v8a", "x86", "x86_64"
+                }
             }
             sourceSets.standalone {
                 manifest.srcFile '../TMessagesProj/config/release/AndroidManifest_standalone.xml'

@@ -3,6 +3,9 @@
 build/
 obj/
 *.iml
+*.jks
+*.keystore
+*.p12
 local.properties
 TMessagesProj/.cxx/
 TMessagesProj/jniLibs/

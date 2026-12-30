@@ -160,6 +160,11 @@ android {
     defaultConfig {
         minSdk 23
 
+        def injectedApiId = System.getenv("TELEGRAM_API_ID")?.trim() ?: project.findProperty("TELEGRAM_API_ID")?.toString()?.trim() ?: "4"
+        def injectedApiHash = System.getenv("TELEGRAM_API_HASH")?.trim() ?: project.findProperty("TELEGRAM_API_HASH")?.toString()?.trim() ?: "014b35b6184100b085b0d0572f9b5103"
+        buildConfigField "int", "TELEGRAM_API_ID", "${injectedApiId}"
+        buildConfigField "String", "TELEGRAM_API_HASH", "\"${injectedApiHash}\""
+
         vectorDrawables.generatedDensities = ['mdpi', 'hdpi', 'xhdpi', 'xxhdpi']
 
         multiDexEnabled true
